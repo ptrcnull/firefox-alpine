@@ -14,7 +14,6 @@ pub(crate) struct PrefsBackup;
 impl ExternalBackup for PrefsBackup {
     fn store(&self, key: String, value: String) {
         if &key != "client_id" {
-            metrics::fog::unknown_backup_key.add(1);
             return;
         }
         // Prefs may only be written to on the main thread in the parent process.
@@ -39,7 +38,6 @@ impl ExternalBackup for PrefsBackup {
 
     fn load(&self, key: String) -> Option<String> {
         if &key != "client_id" {
-            metrics::fog::unknown_backup_key.add(1);
             return None;
         }
         let client_id_ns = static_prefs::pref!("telemetry.fog.backup.client_id");
@@ -52,9 +50,6 @@ impl ExternalBackup for PrefsBackup {
     }
 
     fn clear(&self, key: String) {
-        if &key != "client_id" {
-            metrics::fog::unknown_backup_key.add(1);
-        }
         self.store(key, "".into());
     }
 
