@@ -144,6 +144,12 @@ class Repo:
         cmd = ["git", "tag", name, target]
         _ = subprocess.run(cmd, check=True, cwd=self.path)
 
+    def rebase(self, target: str, interactive: bool = False) -> None:
+        cmd = ["git", "rebase", target]
+        if interactive:
+            cmd.append("-i")
+        _ = subprocess.run(cmd, check=True, cwd=self.path)
+
 
 def find_git_repo() -> Path:
     path = Path(".").absolute()

@@ -26,3 +26,7 @@ Update versions in `firefox-alpine` README based on latest tags for each product
 ### `moz tag [--base]`
 
 Create tags in the Firefox repository based on current HEAD.
+
+### `moz rebase [-i]`
+
+Rebase current branch on top of latest release for a given product.

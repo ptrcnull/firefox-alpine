@@ -4,6 +4,7 @@ import argparse
 
 from .patch import PatchArgs, do_patch
 from .readme import do_readme
+from .rebase import RebaseArgs, do_rebase
 from .tag import do_tag
 from .version import VersionArgs, do_version
 
@@ -21,6 +22,9 @@ class Args(argparse.Namespace):
 
     # tag
     base: bool  # pyright: ignore [reportUninitializedInstanceVariable]
+
+    # rebase
+    interactive: bool  # pyright: ignore [reportUninitializedInstanceVariable]
 
     @staticmethod
     def parse() -> "Args":
@@ -46,6 +50,14 @@ class Args(argparse.Namespace):
             help="Create base tag for the current version",
         )
 
+        rebase = cmds.add_parser("rebase")
+        _ = rebase.add_argument(
+            "--interactive",
+            "-i",
+            action="store_true",
+            help="Perform interactive rebase",
+        )
+
         nsp = Args()
         return parser.parse_args(namespace=nsp)
 
@@ -61,6 +73,9 @@ def main() -> None:
             do_readme()
         case "tag":
             do_tag(args.base)
+        case "rebase":
+            args = RebaseArgs(args.interactive)
+            do_rebase(args)
         case _:
             args = VersionArgs(args.release)
             do_version(args)
