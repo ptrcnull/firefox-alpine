@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -84,12 +85,37 @@ class Repo:
 
         return refs
 
+    def apply_patch(self, commit: Commit, patch: Path, strip: int = 1) -> None:
+        env = os.environ.copy()
+        env["GIT_COMMITTER_DATE"] = commit.committer_date or ""
+
+        try:
+            _ = subprocess.run(
+                ["git", "am", f"-p{strip}", patch],
+                env=env,
+                check=True,
+                cwd=self.path,
+            )
+        except subprocess.CalledProcessError:
+            _ = subprocess.run(
+                ["git", "am", "--abort"],
+                check=True,
+                cwd=self.path,
+            )
+            raise
+
     def get_branch(self) -> str | None:
         refs = self.list_refs("heads")
         head = self.get_head()
         for ref, sha in refs.items():
             if sha == head:
                 return ref[len("refs/heads/") :]
+
+    def switch(self, target: str, detach: bool = False) -> None:
+        cmd = ["git", "switch", target]
+        if detach:
+            cmd.append("--detach")
+        _ = subprocess.run(cmd, check=True, cwd=self.path)
 
 
 def find_git_repo() -> Path:

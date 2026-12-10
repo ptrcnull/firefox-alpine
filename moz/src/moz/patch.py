@@ -8,46 +8,6 @@ from .lib.commit import Commit
 from .lib.repo import Repo, find_git_repo
 
 
-def interdiff(path1: str, path2: str) -> str:
-    res = subprocess.run(
-        ["interdiff", path1, path2],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    return res.stdout.decode().strip()
-
-
-def check_patch_applies(repo: Path, parent_sha: str, target_patch: Path) -> bool:
-    try:
-        _ = subprocess.run(
-            ["git", "switch", "--detach", parent_sha],
-            cwd=repo,
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        _ = subprocess.run(
-            ["git", "apply", "--check", target_patch],
-            cwd=repo,
-            check=True,
-            stderr=subprocess.DEVNULL,
-        )
-        return True
-    except subprocess.CalledProcessError:
-        pass
-    finally:
-        _ = subprocess.run(
-            ["git", "switch", "-"],
-            cwd=repo,
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-
-    return False
-
-
 @dataclass
 class PatchArgs:
     output: str | None
@@ -59,18 +19,21 @@ class Patcher:
     repo: Repo
     commits: list[Commit]
     branch: str
+    strip: int
+
     target_dir: Path
 
-    def __init__(self, repo: Path, output: str | None) -> None:
+    def __init__(self, repo: Path, output: Path | None, strip: int = 1) -> None:
         self.repo = Repo(repo)
         self.commits = self.repo.get_commits()
         branch = self.repo.get_branch()
         if branch is None:
             raise RuntimeError("Branch not found")
         self.branch = branch
+        self.strip = strip
 
         if output:
-            self.target_dir = Path(output)
+            self.target_dir = output
         else:
             self.target_dir = self.get_target_dir()
 
@@ -97,18 +60,38 @@ class Patcher:
             case ref:
                 raise RuntimeError(f"Unknown branch name: {ref}")
 
-    def list(self) -> None:
-        for commit in self.commits:
+    def print_list(self) -> None:
+        for commit in self.commits[::-1]:
             if commit.filename is None:
                 continue
             print(commit)
 
-    def run(self, args: PatchArgs) -> None:
         if self.branch == "aports-thunderbird":
-            repo = Repo(self.repo.path / "comm")
-            self.commits += repo.get_commits()
+            subrepo = Repo(self.repo.path / "comm")
 
-        filenames = [commit.filename for commit in self.commits]
+            if not (subrepo.path / ".git").exists():
+                raise RuntimeError("Submodule 'comm' not initialized")
+
+            subrepo_commits = subrepo.get_commits()
+            for commit in subrepo_commits[::-1]:
+                if commit.filename is None:
+                    continue
+                print("[comm]", commit)
+
+    def get_filenames(self) -> list[str]:
+        subrepo_commits = []
+        if self.branch == "aports-thunderbird":
+            subrepo = Repo(self.repo.path / "comm")
+            subrepo_commits = subrepo.get_commits()
+
+        return [
+            commit.filename
+            for commit in self.commits + subrepo_commits
+            if commit.filename is not None
+        ]
+
+    def cleanup_patches(self) -> None:
+        filenames = self.get_filenames()
 
         # remove patch files that do not exist in the git tree
         existing = self.target_dir.glob("*.patch")
@@ -117,43 +100,65 @@ class Patcher:
                 print(f"[-] {file.name}")
                 file.unlink()
 
-        for commit in self.commits:
-            if commit.filename is None:
-                continue
+    def write_commit(self, commit: Commit, output: Path):
+        self.repo.format_patch(commit, output)
+        if self.strip > 1:
+            fixup_patch_file(output, self.repo.path.name)
+
+    def process_commit(self, commit: Commit) -> None:
+        # repo = self.repo.path.name
+        # deets = f"sha={commit.sha}, parent={commit.parent}"
+        # print(f"[handle {repo}] {commit.filename} ({deets})")
+
+        if commit.filename is None:
+            if "skip" in commit.tags:
+                return
+            raise RuntimeError(f"Filename not found for commit {commit.sha}")
+
+        output_file = self.target_dir / commit.filename
+
+        if not output_file.is_file():
+            print(f"[+] {commit.filename}")
+            self.repo.format_patch(commit, output_file)
+            return
+
+        head = self.repo.get_head()
+        if head != commit.parent:
+            self.repo.switch(commit.parent, detach=True)
+
+        try:
+            self.repo.apply_patch(commit, output_file, self.strip)
+        except subprocess.CalledProcessError:
+            print(f"[*] {commit.filename}")
+            self.repo.format_patch(commit, output_file)
+            return
+
+        head = self.repo.get_head()
+        if head != commit.sha:
+            print(f"[*] {commit.filename}")
+            self.repo.format_patch(commit, output_file)
+
+    def run(self, args: PatchArgs) -> None:
+        for commit in self.commits[::-1]:
             if args.filename is not None and commit.filename != args.filename:
                 continue
+            self.process_commit(commit)
 
-            output_file = self.target_dir / commit.filename
-            output_file_tmp = output_file.with_suffix(".tmp")
+        self.repo.switch(self.branch)
 
-            self.repo.format_patch(commit, output_file_tmp)
-
-            if commit.repo != self.repo.path:
-                fixup_patch_file(
-                    output_file_tmp, commit.repo.relative_to(self.repo.path)
-                )
-
-            if output_file.is_file():
-                idiff = interdiff(str(output_file), str(output_file_tmp))
-                if idiff != "" and not check_patch_applies(
-                    commit.repo, commit.parent, output_file
-                ):
-                    print(f"[*] {commit.filename}")
-                    _ = output_file_tmp.rename(output_file)
-                else:
-                    output_file_tmp.unlink()
-            else:
-                print(f"[+] {commit.filename}")
-                _ = output_file_tmp.rename(output_file)
+        if self.branch == "aports-thunderbird":
+            comm_path = self.repo.path / "comm"
+            subpatcher = Patcher(comm_path, self.target_dir, 2)
+            subpatcher.run(args)
 
 
-def fixup_patch_file(patch: Path, repo: Path) -> None:
+def fixup_patch_file(patch: Path, path: str) -> None:
     with patch.open("r+") as file:
         lines: list[str] = []
         for line in file:
             if line.startswith(("diff --git", "+++", "---")):
-                line = line.replace(" a/", f" a/{repo}/")
-                line = line.replace(" b/", f" b/{repo}/")
+                line = line.replace(" a/", f" a/{path}/")
+                line = line.replace(" b/", f" b/{path}/")
             lines.append(line)
         _ = file.seek(0)
         file.writelines(lines)
@@ -168,9 +173,13 @@ def do_patch(args: PatchArgs) -> None:
         print("error: not in a gecko-dev repository")
         sys.exit(1)
 
-    patcher = Patcher(path, args.output)
+    output = Path(args.output) if args.output is not None else None
+
+    patcher = Patcher(path, output)
+
     if args.list:
-        patcher.list()
+        patcher.print_list()
         return
 
     patcher.run(args)
+    patcher.cleanup_patches()

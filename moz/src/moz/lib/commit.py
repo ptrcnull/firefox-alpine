@@ -9,6 +9,8 @@ class Commit:
 
     message: str
     parent: str
+    author_date: str
+    committer_date: str
 
     filename: str | None
     tags: list[str]
@@ -32,6 +34,12 @@ class Commit:
                 continue
 
             key, value = line.split(" ", maxsplit=1)
+
+            if key == "author":
+                self.author_date = " ".join(value.split(" ")[-2:])
+
+            if key == "committer":
+                self.committer_date = " ".join(value.split(" ")[-2:])
 
             if key == "parent":
                 self.parent = value
