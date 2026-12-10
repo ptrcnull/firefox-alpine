@@ -58,7 +58,7 @@ class PatchArgs:
 class Patcher:
     repo: Repo
     commits: list[Commit]
-    ref: str
+    branch: str
     target_dir: Path
 
     def __init__(self, repo: Path, output: str | None) -> None:
@@ -67,7 +67,7 @@ class Patcher:
         branch = self.repo.get_branch()
         if branch is None:
             raise RuntimeError("Branch not found")
-        self.ref = branch
+        self.branch = branch
 
         if output:
             self.target_dir = Path(output)
@@ -79,7 +79,7 @@ class Patcher:
         aportsdir_env = os.environ.get("APORTSDIR")
         aports = Path(aportsdir_env) if aportsdir_env else homedir / "aports"
 
-        match self.ref:
+        match self.branch:
             case "aports-esr":
                 return aports / "community/firefox-esr"
             case "aports-stable":
@@ -104,7 +104,7 @@ class Patcher:
             print(commit)
 
     def run(self, args: PatchArgs) -> None:
-        if self.ref == "aports-thunderbird":
+        if self.branch == "aports-thunderbird":
             repo = Repo(self.repo.path / "comm")
             self.commits += repo.get_commits()
 
