@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+from .commit import Commit
+
+
+class Repo:
+    path: Path
+
+    def __init__(self, path: Path | None = None) -> None:
+        if path is None:
+            path = find_git_repo()
+
+        if not (path / ".git").exists():
+            raise RuntimeError(f"Not a Git repository: {path}")
+
+        self.path = path
+
+    def get_head(self) -> str:
+        cmd = ["git", "rev-parse", "HEAD"]
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, check=True, cwd=self.path)
+        return res.stdout.decode().strip()
+
+    def get_commit(self, sha: str) -> Commit:
+        raw = subprocess.run(
+            ["git", "cat-file", "-p", sha],
+            stdout=subprocess.PIPE,
+            check=True,
+            cwd=self.path,
+        ).stdout.decode()
+
+        return Commit(self.path, sha, raw)
+
+    def format_patch(self, commit: Commit, output: Path) -> None:
+        cmd = [
+            "git",
+            "format-patch",
+            "-1",
+            commit.sha,
+            "--output=" + str(output),
+        ]
+        _ = subprocess.run(cmd, check=True, cwd=self.path)
+
+    def get_commits(self, sha: str | None = None) -> list[Commit]:
+        if sha is None:
+            sha = self.get_head()
+
+        commits = [self.get_commit(sha)]
+
+        while commits[-1].parent:
+            commit = self.get_commit(commits[-1].parent)
+            if commit.filename is None and "skip" not in commit.tags:
+                break
+
+            commits.append(commit)
+
+        return commits
+
+    def list_refs(self, kind: str) -> dict[str, str]:
+        refs: dict[str, str] = {}
+
+        packed = self.path / ".git" / "packed-refs"
+        if packed.is_file():
+            with packed.open() as file:
+                for line in file:
+                    if line.startswith("#"):
+                        continue
+                    if f" refs/{kind}/" not in line:
+                        continue
+                    hash, target = line.strip().split(" ", maxsplit=1)
+                    refs[target] = hash
+
+        refs_dir = self.path / ".git" / "refs" / kind
+        for path in refs_dir.glob("**/*"):
+            if not path.is_file():
+                continue
+
+            with path.open() as file:
+                hash = file.read().strip()
+                target = str(path.relative_to(self.path / ".git"))
+                refs[target] = hash
+
+        return refs
+
+    def get_branch(self) -> str | None:
+        refs = self.list_refs("heads")
+        head = self.get_head()
+        for ref, sha in refs.items():
+            if sha == head:
+                return ref[len("refs/heads/") :]
+
+
+def find_git_repo() -> Path:
+    path = Path(".").absolute()
+
+    while not (path / ".git").exists():
+        path = path.parent
+        if path == Path("/"):
+            raise RuntimeError("Could not find Git repository")
+
+    return path

@@ -2,8 +2,8 @@ import urllib.request
 from http.client import HTTPResponse
 
 from .lib.channel import Channel
+from .lib.repo import find_git_repo
 from .lib.version import Version
-from .util import find_git_repo
 
 
 def get_tags() -> dict[str, Version]:

@@ -1,5 +1,4 @@
 import re
-import subprocess
 from pathlib import Path
 
 
@@ -7,55 +6,49 @@ class Commit:
     repo: Path
     sha: str
     raw: str
-    tags: list[str]
-    filename: str | None
 
-    def __init__(self, repo: Path, sha: str) -> None:
+    message: str
+    parent: str
+
+    filename: str | None
+    tags: list[str]
+
+    def __init__(self, repo: Path, sha: str, raw: str) -> None:
         self.repo = repo
         self.sha = sha
-        self.raw = subprocess.run(
-            ["git", "cat-file", "-p", sha], stdout=subprocess.PIPE, check=True, cwd=repo
-        ).stdout.decode()
+        self.raw = raw
 
-        raw_filename = "unknown"
+        self.message = ""
+
+        got_headers = False
 
         for line in self.raw.splitlines():
-            if ".patch" in line:
-                raw_filename = line
-                break
+            if got_headers:
+                self.message += line + "\n"
+                continue
 
-        match = re.match(r"\[(.*)\] (.*)", raw_filename)
-        if match is None:
-            self.filename = raw_filename
-            self.tags = []
-        else:
-            self.filename = match.group(2)
-            self.tags = match.group(1).split(",")
+            if line == "":
+                got_headers = True
+                continue
 
-        if self.filename == "unknown":
-            self.filename = None
+            key, value = line.split(" ", maxsplit=1)
 
-    @property
-    def parent(self) -> str | None:
-        parentm = re.findall(r"parent (.*)", self.raw)
-        if len(parentm) == 0:
-            return None
-        if isinstance(parentm[0], str):
-            return parentm[0]
-        return None
+            if key == "parent":
+                self.parent = value
 
-    def format_patch(self, output: Path | str) -> None:
-        cmd = [
-            "git",
-            "format-patch",
-            "-1",
-            self.sha,
-            "--output=" + str(output),
-        ]
-        _ = subprocess.run(cmd, check=True, cwd=self.repo)
+        raw_filename = self.message.split("\n")[0]
+
+        self.filename = None
+        self.tags = []
+
+        match = re.match(
+            r"(?:[\[\{](?P<tags>.*)[\]\}] )?(?P<filename>.*\.patch)?", raw_filename
+        )
+        if match is not None:
+            self.filename = match.group("filename")
+            tags = match.group("tags")
+            if tags:
+                self.tags = tags.split(",")
 
     def __repr__(self) -> str:  # pyright: ignore[reportImplicitOverride]
-        if len(self.tags) == 0:
-            return f'Commit("{self.filename}")'
-        else:
-            return f'Commit("{self.filename}", tags={self.tags})'
+        return f'Commit("{self.filename}", sha="{self.sha}", tags={self.tags})'

@@ -5,13 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .lib.commit import Commit
-from .util import find_git_repo
-
-
-def get_head(repo: Path) -> str:
-    cmd = ["git", "rev-parse", "HEAD"]
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, check=True, cwd=repo)
-    return res.stdout.decode().strip()
+from .lib.repo import Repo, find_git_repo
 
 
 def interdiff(path1: str, path2: str) -> str:
@@ -22,17 +16,6 @@ def interdiff(path1: str, path2: str) -> str:
         check=False,
     )
     return res.stdout.decode().strip()
-
-
-def get_commits(repo: Path) -> list[Commit]:
-    head = get_head(repo)
-    commits = [Commit(repo, head)]
-    while commits[-1].parent:
-        commit = Commit(repo, commits[-1].parent)
-        if ".patch" not in commit.raw and "[skip]" not in commit.raw:
-            break
-        commits.append(commit)
-    return commits
 
 
 def check_patch_applies(repo: Path, parent_sha: str, target_patch: Path) -> bool:
@@ -73,39 +56,23 @@ class PatchArgs:
 
 
 class Patcher:
-    repo: Path
+    repo: Repo
     commits: list[Commit]
     ref: str
     target_dir: Path
 
     def __init__(self, repo: Path, output: str | None) -> None:
-        self.repo = repo
-        self.commits = get_commits(self.repo)
-        self.ref = self.find_ref()
+        self.repo = Repo(repo)
+        self.commits = self.repo.get_commits()
+        branch = self.repo.get_branch()
+        if branch is None:
+            raise RuntimeError("Branch not found")
+        self.ref = branch
 
         if output:
             self.target_dir = Path(output)
         else:
             self.target_dir = self.get_target_dir()
-
-    def get_head(self, repo: Path) -> str:
-        cmd = ["git", "rev-parse", "HEAD"]
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, check=True, cwd=repo)
-        return res.stdout.decode().strip()
-
-    def find_ref(self) -> str:
-        refs = subprocess.run(
-            ["git", "show-ref"], stdout=subprocess.PIPE, check=True, cwd=self.repo
-        )
-        refs = refs.stdout.decode().strip().split("\n")
-
-        for commit in self.commits:
-            for ref in refs:
-                if commit.sha in ref and "refs/heads" in ref:
-                    start = len(commit.sha) + 1 + len("refs/heads/")
-                    return ref[start:]
-
-        raise RuntimeError("Could not find branch name!")
 
     def get_target_dir(self) -> Path:
         homedir = Path(os.environ.get("HOME") or "/")
@@ -138,7 +105,8 @@ class Patcher:
 
     def run(self, args: PatchArgs) -> None:
         if self.ref == "aports-thunderbird":
-            self.commits += get_commits(self.repo / "comm")
+            repo = Repo(self.repo.path / "comm")
+            self.commits += repo.get_commits()
 
         filenames = [commit.filename for commit in self.commits]
 
@@ -150,7 +118,7 @@ class Patcher:
                 file.unlink()
 
         for commit in self.commits:
-            if commit.filename is None or commit.parent is None:
+            if commit.filename is None:
                 continue
             if args.filename is not None and commit.filename != args.filename:
                 continue
@@ -158,10 +126,12 @@ class Patcher:
             output_file = self.target_dir / commit.filename
             output_file_tmp = output_file.with_suffix(".tmp")
 
-            commit.format_patch(output_file_tmp)
+            self.repo.format_patch(commit, output_file_tmp)
 
-            if commit.repo != self.repo:
-                fixup_patch_file(output_file_tmp, commit.repo.relative_to(self.repo))
+            if commit.repo != self.repo.path:
+                fixup_patch_file(
+                    output_file_tmp, commit.repo.relative_to(self.repo.path)
+                )
 
             if output_file.is_file():
                 idiff = interdiff(str(output_file), str(output_file_tmp))
