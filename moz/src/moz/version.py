@@ -55,7 +55,7 @@ def get_aports_version(pkg: str, branch: str) -> str | None:
 
 def do_version(args: VersionArgs):
     release = args.release or "edge"
-    branch = "master" if release == "edge" else release[1:] + "-stable"
+    branch = "master" if release == "edge" else release.removeprefix("v") + "-stable"
     pkgs = [
         ("LATEST_FIREFOX_VERSION", "community/firefox"),
         ("FIREFOX_ESR", "community/firefox-esr"),
