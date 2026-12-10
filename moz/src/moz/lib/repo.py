@@ -33,7 +33,7 @@ class Repo:
             cwd=self.path,
         ).stdout.decode()
 
-        return Commit(self.path, sha, raw)
+        return Commit(sha, raw)
 
     def format_patch(self, commit: Commit, output: Path) -> None:
         cmd = [

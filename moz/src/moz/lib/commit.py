@@ -1,9 +1,7 @@
 import re
-from pathlib import Path
 
 
 class Commit:
-    repo: Path
     sha: str
     raw: str
 
@@ -15,8 +13,7 @@ class Commit:
     filename: str | None
     tags: list[str]
 
-    def __init__(self, repo: Path, sha: str, raw: str) -> None:
-        self.repo = repo
+    def __init__(self, sha: str, raw: str) -> None:
         self.sha = sha
         self.raw = raw
 
