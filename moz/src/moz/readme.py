@@ -1,17 +1,19 @@
 import urllib.request
 from http.client import HTTPResponse
 
+from .lib.channel import Channel
+from .lib.version import Version
 from .util import find_git_repo
 
 
-def get_tags() -> dict[str, str]:
+def get_tags() -> dict[str, Version]:
     req = urllib.request.Request(
         "https://github.com/ptrcnull/firefox-alpine.git/info/refs?service=git-upload-pack"
     )
     req.add_header("User-Agent", "git/2.48.0")
     res: HTTPResponse = urllib.request.urlopen(req)  # pyright: ignore[reportAny]
 
-    tags: dict[str, str] = {}
+    tags: dict[str, Version] = {}
 
     for line in res:
         if b"refs/tags/aports" in line:
@@ -33,19 +35,11 @@ def get_tags() -> dict[str, str]:
 
             product, version = parts
 
-            # 153.7 -> 153.7.0
-            if product == "esr" and version.count(".") == 1:
-                version += ".0"
+            channel = None
+            if product == "esr":
+                channel = Channel.ESR
 
-            # 160 -> 160.0
-            if len(version) == 3:
-                version += ".0"
-
-            # 161b5 -> 161.0b5
-            version = version.replace("a", ".0a")
-            version = version.replace("b", ".0b")
-
-            tags[product] = version
+            tags[product] = Version(version, channel)
 
     return tags
 
@@ -69,7 +63,8 @@ def do_readme() -> None:
             query = f'data-product="{product}"'
             line = lines[i]
             if query in line:
-                lines[i] = f'\t\t<td align="center" {query}><b>{version}</b></td>\n'
+                ver = version.display
+                lines[i] = f'\t\t<td align="center" {query}><b>{ver}</b></td>\n'
 
     with readme.open("w") as file:
         file.writelines(lines)
