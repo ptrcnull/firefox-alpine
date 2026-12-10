@@ -4,6 +4,8 @@ import urllib.request
 from dataclasses import dataclass
 from http.client import HTTPResponse
 
+from .lib.version import Version
+
 
 @dataclass
 class VersionArgs:
@@ -20,12 +22,7 @@ def parse_versions(resp: HTTPResponse) -> dict[str, str]:
 
     for key, value in data.items():  # pyright: ignore[reportUnknownVariableType]
         if isinstance(key, str) and isinstance(value, str):
-            if "esr" in value:
-                res[key] = value.replace("esr", "")
-            elif "b" in value:
-                res[key] = value.replace("b", "_beta")
-            else:
-                res[key] = value
+            res[key] = value
 
     return res
 
@@ -68,11 +65,11 @@ def do_version(args: VersionArgs):
     versions = get_upstream_versions() | get_upstream_versions("thunderbird")
 
     for key, pkg in pkgs:
-        latest = versions[key]
+        latest = Version(versions[key])
 
         current = get_aports_version(pkg, branch)
 
-        if current == latest:
+        if current == latest.aports:
             print(f"{pkg}: up to date!")
         else:
-            print(f"{pkg}: outdated (have {current}, want {latest})")
+            print(f"{pkg}: outdated (have {current}, want {latest.aports})")
