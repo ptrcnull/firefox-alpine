@@ -319,7 +319,7 @@ sndio_init(cubeb ** context, char const * context_name)
   assert(context);
 
 #ifndef DISABLE_LIBSNDIO_DLOPEN
-  libsndio = dlopen("libsndio.so.7.0", RTLD_LAZY);
+  libsndio = dlopen("libsndio.so.9.0", RTLD_LAZY);
   if (!libsndio) {
     libsndio = dlopen("libsndio.so", RTLD_LAZY);
     if (!libsndio) {
