@@ -22,3 +22,7 @@ and apply them automatically to the correct aports package directory.
 ### `moz readme`
 
 Update versions in `firefox-alpine` README based on latest tags for each product.
+
+### `moz tag [--base]`
+
+Create tags in the Firefox repository based on current HEAD.

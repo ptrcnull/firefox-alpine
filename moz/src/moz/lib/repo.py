@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from .commit import Commit
+from .version import Version
 
 
 class Repo:
@@ -59,6 +60,20 @@ class Repo:
 
         return commits
 
+    def list_release_tags(self) -> dict[Version, str]:
+        return {
+            Version.from_tag(tag): sha
+            for tag, sha in self.list_refs("tags").items()
+            if tag.startswith("refs/tags/FIREFOX_") and tag.endswith("_RELEASE")
+        }
+
+    def list_aports_tags(self) -> dict[Version, str]:
+        return {
+            Version.from_tag(tag): sha
+            for tag, sha in self.list_refs("tags").items()
+            if tag.startswith("refs/tags/aports-") and not tag.endswith("-base")
+        }
+
     def list_refs(self, kind: str) -> dict[str, str]:
         refs: dict[str, str] = {}
 
@@ -104,6 +119,10 @@ class Repo:
             )
             raise
 
+    def get_base_sha(self) -> str | None:
+        commits = self.get_commits()
+        return commits[-1].parent
+
     def get_branch(self) -> str | None:
         refs = self.list_refs("heads")
         head = self.get_head()
@@ -119,6 +138,10 @@ class Repo:
 
     def update_submodules(self) -> None:
         cmd = ["git", "submodule", "update", "--init", "--recursive"]
+        _ = subprocess.run(cmd, check=True, cwd=self.path)
+
+    def create_tag(self, name: str, target: str) -> None:
+        cmd = ["git", "tag", name, target]
         _ = subprocess.run(cmd, check=True, cwd=self.path)
 
 

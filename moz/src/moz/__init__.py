@@ -4,15 +4,23 @@ import argparse
 
 from .patch import PatchArgs, do_patch
 from .readme import do_readme
+from .tag import do_tag
 from .version import VersionArgs, do_version
 
 
 class Args(argparse.Namespace):
-    output: str | None  # pyright: ignore [reportUninitializedInstanceVariable]
     cmd: str  # pyright: ignore [reportUninitializedInstanceVariable]
+
+    # version
+    release: str | None  # pyright: ignore [reportUninitializedInstanceVariable]
+
+    # patch
+    output: str | None  # pyright: ignore [reportUninitializedInstanceVariable]
     filename: str | None  # pyright: ignore [reportUninitializedInstanceVariable]
     list: bool  # pyright: ignore [reportUninitializedInstanceVariable]
-    release: str | None  # pyright: ignore [reportUninitializedInstanceVariable]
+
+    # tag
+    base: bool  # pyright: ignore [reportUninitializedInstanceVariable]
 
     @staticmethod
     def parse() -> "Args":
@@ -31,6 +39,13 @@ class Args(argparse.Namespace):
 
         _ = cmds.add_parser("readme")
 
+        tag = cmds.add_parser("tag")
+        _ = tag.add_argument(
+            "--base",
+            action="store_true",
+            help="Create base tag for the current version",
+        )
+
         nsp = Args()
         return parser.parse_args(namespace=nsp)
 
@@ -44,6 +59,8 @@ def main() -> None:
             do_patch(args)
         case "readme":
             do_readme()
+        case "tag":
+            do_tag(args.base)
         case _:
             args = VersionArgs(args.release)
             do_version(args)
