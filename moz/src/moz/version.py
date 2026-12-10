@@ -16,7 +16,7 @@ def parse_versions(resp: HTTPResponse) -> dict[str, str]:
     res: dict[str, str] = {}
 
     if not isinstance(data, dict):
-        return res
+        raise TypeError(f"data is not a dict: {data}")
 
     for key, value in data.items():  # pyright: ignore[reportUnknownVariableType]
         if isinstance(key, str) and isinstance(value, str):
