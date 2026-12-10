@@ -30,8 +30,8 @@ def parse_versions(resp: HTTPResponse) -> dict[str, str]:
     return res
 
 
-def get_upstream_versions() -> dict[str, str]:
-    url = "https://product-details.mozilla.org/1.0/firefox_versions.json"
+def get_upstream_versions(product: str = "firefox") -> dict[str, str]:
+    url = f"https://product-details.mozilla.org/1.0/{product}_versions.json"
     res: HTTPResponse = urllib.request.urlopen(url)  # pyright: ignore[reportAny]
     return parse_versions(res)
 
@@ -59,12 +59,13 @@ def do_version(args: VersionArgs):
     pkgs = [
         ("LATEST_FIREFOX_VERSION", "community/firefox"),
         ("FIREFOX_ESR", "community/firefox-esr"),
-        ("LATEST_FIREFOX_VERSION", "community/thunderbird"),
+        ("LATEST_THUNDERBIRD_VERSION", "community/thunderbird"),
+        ("THUNDERBIRD_ESR", "community/thunderbird-esr"),
     ]
     if release == "edge":
         pkgs.append(("FIREFOX_DEVEDITION", "testing/firefox-developer-edition"))
 
-    versions = get_upstream_versions()
+    versions = get_upstream_versions() | get_upstream_versions("thunderbird")
 
     for key, pkg in pkgs:
         latest = versions[key]
