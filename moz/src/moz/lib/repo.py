@@ -117,6 +117,10 @@ class Repo:
             cmd.append("--detach")
         _ = subprocess.run(cmd, check=True, cwd=self.path)
 
+    def update_submodules(self) -> None:
+        cmd = ["git", "submodule", "update", "--init", "--recursive"]
+        _ = subprocess.run(cmd, check=True, cwd=self.path)
+
 
 def find_git_repo() -> Path:
     path = Path(".").absolute()

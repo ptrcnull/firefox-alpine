@@ -138,6 +138,16 @@ class Patcher:
             print(f"[*] {commit.filename}")
             self.repo.format_patch(commit, output_file)
 
+    def ensure_comm(self) -> None:
+        if self.branch == "aports-thunderbird":
+            comm_path = self.repo.path / "comm"
+            if not (comm_path / ".git").exists():
+                self.repo.update_submodules()
+
+            repo = Repo(comm_path)
+            if repo.get_branch() is None:
+                repo.switch("aports")
+
     def run(self, args: PatchArgs) -> None:
         for commit in self.commits[::-1]:
             if args.filename is not None and commit.filename != args.filename:
@@ -176,6 +186,7 @@ def do_patch(args: PatchArgs) -> None:
     output = Path(args.output) if args.output is not None else None
 
     patcher = Patcher(path, output)
+    patcher.ensure_comm()
 
     if args.list:
         patcher.print_list()
