@@ -1,4 +1,5 @@
 import json
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from http.client import HTTPResponse
@@ -37,7 +38,14 @@ def get_upstream_versions() -> dict[str, str]:
 
 def get_aports_version(pkg: str, branch: str) -> str | None:
     url = f"https://git.alpinelinux.org/aports/plain/{pkg}/APKBUILD?h={branch}"
-    res: HTTPResponse = urllib.request.urlopen(url)  # pyright: ignore[reportAny]
+
+    try:
+        res: HTTPResponse = urllib.request.urlopen(url)  # pyright: ignore[reportAny]
+    except urllib.error.HTTPError as ex:
+        if ex.code == 404:
+            return None
+        raise
+
     version = None
     for line in res:
         if line.startswith(b"pkgver"):
